@@ -394,12 +394,14 @@ void RotationTrigCache_Init(RotationTrigCache* cache, float alpha, float beta) {
   // Precompute trigonometric values using lookup tables
   cache->sa = FastSin(alpha);
   cache->ca = FastCos(alpha);
-  cache->s2a = FastSin(2.0f * alpha);
-  cache->c2a = FastCos(2.0f * alpha);
   cache->sb = FastSin(beta);
   cache->cb = FastCos(beta);
-  cache->s2b = FastSin(2.0f * beta);
-  cache->c2b = FastCos(2.0f * beta);
+  
+  // Use double angle formulas: sin(2x) = 2*sin(x)*cos(x), cos(2x) = cos^2(x) - sin^2(x)
+  cache->s2a = 2.0f * cache->sa * cache->ca;
+  cache->c2a = cache->ca * cache->ca - cache->sa * cache->sa;
+  cache->s2b = 2.0f * cache->sb * cache->cb;
+  cache->c2b = cache->cb * cache->cb - cache->sb * cache->sb;
 
   // Precompute sb_sq for optimization (used in both transformation functions)
   cache->sb_sq = cache->sb * cache->sb;
