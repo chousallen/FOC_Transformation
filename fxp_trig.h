@@ -1,0 +1,35 @@
+#ifndef FXP_TRIG_H
+#define FXP_TRIG_H
+
+#include <stdint.h>
+
+// Fixed-point Q16.16 format typedef
+typedef int32_t fxp16_16_t;
+
+/**
+ * @brief Initialize fixed-point sin lookup table
+ * 
+ * Must be called once before using FastSin_FXP().
+ * User is responsible for calling this only once.
+ */
+void InitTrigLUT_FXP(void);
+
+/**
+ * @brief Fast fixed-point sin lookup using 16-bit quantization
+ * 
+ * @param angle Angle in radians within [0, 2PI) in Q16.16 format
+ * @return sin(angle) in Q16.16 format
+ */
+fxp16_16_t FastSin_FXP(fxp16_16_t angle);
+
+/**
+ * @brief Convert float to Q16.16 fixed-point
+ */
+fxp16_16_t float_to_fxp(double f);
+
+/**
+ * @brief Convert Q16.16 fixed-point to double
+ */
+double fxp_to_float(fxp16_16_t fxp);
+
+#endif  // FXP_TRIG_H
