@@ -105,8 +105,8 @@ double fxp_to_float(fxp16_16_t fxp) {
  * @param b Second Q16.16 number
  * @return Product in Q16.16 format
  */
-fxp16_16_t fxp_mul(fxp16_16_t a, fxp16_16_t b) {
-  int64_t result = ((int64_t)a * (int64_t)b) >> 16;
-  return (fxp16_16_t)result;
-}
+// fxp16_16_t fxp_mul(fxp16_16_t a, fxp16_16_t b) {
+//   int64_t result = ((int64_t)a * (int64_t)b) >> 16;
+//   return (fxp16_16_t)result;
+// }
  

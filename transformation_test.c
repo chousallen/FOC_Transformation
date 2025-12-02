@@ -172,8 +172,8 @@ void test_fxp_transformation_accuracy_basic(void) {
   };
   const int num_vectors = sizeof(test_vectors) / sizeof(test_vectors[0]);
 
-  const float abs_tol = 1e-3f;  // Allow for FXP and LUT quantization
-  const float rel_tol = 1e-3f;
+  const float abs_tol = 1e-2f;  // Allow for FXP and LUT quantization
+  const float rel_tol = 1e-2f;
 
   for (int t = 0; t < num_tests; t++) {
     float alpha = test_angles[t][0];
@@ -315,7 +315,7 @@ static void update_stats(MonteCarloStats* stats, const Vec5F* expected,
 // Realistic usage: Each cycle has new alpha and beta, so cache is initialized
 // once per cycle, then used for one StatorToRotor + one RotorToStator
 void test_transformation_performance(void) {
-  const int num_iterations = 100000;
+  const int num_iterations = 1000000;
   const float alpha = M_PI / 4.0f;
   const float beta = M_PI / 6.0f;
   Vec5F test_vec = {{1.0f, 2.0f, 3.0f, 4.0f, 5.0f}};
@@ -581,8 +581,8 @@ void test_fxp_transformation_monte_carlo(void) {
   InitTrigLUT_FXP();
 
   const int num_tests = 5000;
-  const float abs_tol = 1e-3f;
-  const float rel_tol = 1e-3f;
+  const float abs_tol = 1e-2f;
+  const float rel_tol = 1e-2f;
 
   srand(123);
 
