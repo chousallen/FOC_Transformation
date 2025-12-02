@@ -56,6 +56,27 @@ typedef union {
   int16_t array[3];
 } Vec3I16;
 
+// Fixed-point Q16.16 vector types
+typedef struct {
+  int32_t data[5];  // Q16.16 format
+} Vec5FXP;
+
+// Fixed-point Q16.16 trigonometric cache
+typedef struct {
+  int32_t sa;                  // sin(alpha) Q16.16
+  int32_t ca;                  // cos(alpha) Q16.16
+  int32_t s2a;                 // sin(2*alpha) Q16.16
+  int32_t c2a;                 // cos(2*alpha) Q16.16
+  int32_t sb;                  // sin(beta) Q16.16
+  int32_t cb;                  // cos(beta) Q16.16
+  int32_t s2b;                 // sin(2*beta) Q16.16
+  int32_t c2b;                 // cos(2*beta) Q16.16
+  int32_t sb_sq;               // sin^2(beta) Q16.16
+  int32_t s2b_quarter;         // sin^2(beta)/4 Q16.16
+  int32_t c2b_plus_3;          // cos(2*beta) + 3 Q16.16
+  int32_t c2b_plus_1_times_3;  // 3*cos(2*beta) + 1 Q16.16
+} RotationTrigCacheFXP;
+
 Vec5F MatVecMul5F(Mat5F mat, Vec5F vec);
 Vec5F StatorToRotor(Vec5F vec, float alpha, float beta);
 Vec5F RotorToStator(Vec5F vec, float alpha, float beta);
@@ -75,5 +96,9 @@ Vec5F RotorToStatorWithCache(Vec5F vec, const RotationTrigCache* trig);
 // Use these for maximum performance when doing single transformations
 Vec5F StatorToRotorWithCacheOptimized(Vec5F vec, const RotationTrigCache* trig);
 Vec5F RotorToStatorWithCacheOptimized(Vec5F vec, const RotationTrigCache* trig);
+
+// Fixed-point Q16.16 transformation functions (simple versions without cache)
+Vec5FXP StatorToRotorFXP(Vec5FXP vec, int32_t alpha_fxp, int32_t beta_fxp);
+Vec5FXP RotorToStatorFXP(Vec5FXP vec, int32_t alpha_fxp, int32_t beta_fxp);
 
 #endif

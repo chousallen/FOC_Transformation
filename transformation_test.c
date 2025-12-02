@@ -4,6 +4,7 @@
  */
 
 #include "transformation.h"
+#include "fxp_trig.h"
 
 #define _USE_MATH_DEFINES  // For M_PI on Windows
 #include <math.h>
@@ -53,6 +54,23 @@ static float relative_error_vec5f(const Vec5F* a, const Vec5F* b) {
     return max_error;  // Absolute error if values are near zero
   }
   return max_error / max_abs_a;
+}
+
+// Convert between float and Q16.16 vector types
+static Vec5FXP vec5f_to_fxp(const Vec5F *v) {
+  Vec5FXP out;
+  for (int i = 0; i < 5; i++) {
+    out.data[i] = float_to_fxp((double)v->data[i]);
+  }
+  return out;
+}
+
+static Vec5F vec5fxp_to_f(const Vec5FXP *v) {
+  Vec5F out;
+  for (int i = 0; i < 5; i++) {
+    out.data[i] = (float)fxp_to_float(v->data[i]);
+  }
+  return out;
 }
 
 // Custom assertion macro for vector comparison with tolerance
@@ -128,6 +146,52 @@ void test_transformation_accuracy_basic(void) {
 
       TEST_ASSERT_VEC5F_NEAR(original_r2s, optimized_r2s, abs_tolerance,
                              rel_tolerance);
+    }
+  }
+}
+
+// Test case: Verify FXP Q16.16 matches float within tolerance (basic cases)
+void test_fxp_transformation_accuracy_basic(void) {
+  // Ensure LUT is initialized once
+  InitTrigLUT_FXP();
+
+  const float test_angles[][2] = {
+      {0.0f, 0.0f},
+      {M_PI / 6.0f, M_PI / 7.0f},
+      {M_PI / 4.0f, M_PI / 6.0f},
+      {M_PI / 2.0f, M_PI / 3.0f},
+      {3.0f * M_PI / 4.0f, M_PI / 2.0f},
+  };
+  const int num_tests = sizeof(test_angles) / sizeof(test_angles[0]);
+
+  Vec5F test_vectors[] = {
+      {{1.0f, 0.0f, 0.0f, 0.0f, 0.0f}},
+      {{1.0f, 1.0f, 1.0f, 1.0f, 1.0f}},
+      {{-1.0f, 2.0f, -3.0f, 4.0f, -5.0f}},
+      {{0.1234f, -0.5678f, 0.9101f, -1.2345f, 2.3456f}},
+  };
+  const int num_vectors = sizeof(test_vectors) / sizeof(test_vectors[0]);
+
+  const float abs_tol = 1e-3f;  // Allow for FXP and LUT quantization
+  const float rel_tol = 1e-3f;
+
+  for (int t = 0; t < num_tests; t++) {
+    float alpha = test_angles[t][0];
+    float beta = test_angles[t][1];
+    int32_t alpha_fxp = float_to_fxp((double)alpha);
+    int32_t beta_fxp = float_to_fxp((double)beta);
+
+    for (int v = 0; v < num_vectors; v++) {
+      Vec5F expected_s2r = StatorToRotor(test_vectors[v], alpha, beta);
+      Vec5FXP in_fxp = vec5f_to_fxp(&test_vectors[v]);
+      Vec5FXP out_s2r_fxp = StatorToRotorFXP(in_fxp, alpha_fxp, beta_fxp);
+      Vec5F actual_s2r = vec5fxp_to_f(&out_s2r_fxp);
+      TEST_ASSERT_VEC5F_NEAR(expected_s2r, actual_s2r, abs_tol, rel_tol);
+
+      Vec5F expected_r2s = RotorToStator(test_vectors[v], alpha, beta);
+      Vec5FXP out_r2s_fxp = RotorToStatorFXP(in_fxp, alpha_fxp, beta_fxp);
+      Vec5F actual_r2s = vec5fxp_to_f(&out_r2s_fxp);
+      TEST_ASSERT_VEC5F_NEAR(expected_r2s, actual_r2s, abs_tol, rel_tol);
     }
   }
 }
@@ -302,12 +366,36 @@ void test_transformation_performance(void) {
          time_cached_optimized_cycle,
          time_cached_optimized_cycle * 1000.0 / num_iterations);
 
+  // FXP performance: initialize LUT once, then run FXP transforms
+  InitTrigLUT_FXP();
+  Vec5FXP test_vec_fxp = vec5f_to_fxp(&test_vec);
+  int32_t alpha_fxp = float_to_fxp((double)alpha);
+  int32_t beta_fxp = float_to_fxp((double)beta);
+  Vec5FXP fxp_result1, fxp_result2;
+
+  start = get_time_ms();
+  for (int i = 0; i < num_iterations; i++) {
+    fxp_result1 = StatorToRotorFXP(test_vec_fxp, alpha_fxp, beta_fxp);
+    fxp_result2 = RotorToStatorFXP(test_vec_fxp, alpha_fxp, beta_fxp);
+    (void)fxp_result1;
+    (void)fxp_result2;
+  }
+  end = get_time_ms();
+  double time_fxp_cycle = end - start;
+    printf("FXP (no init):                     %.3f ms (%.3f us/cycle)\n",
+      time_fxp_cycle, time_fxp_cycle * 1000.0 / num_iterations);
+
   // Calculate speedup
   double speedup_optimized_cycle =
       time_original_cycle / time_cached_optimized_cycle;
 
+  double speedup_fxp_vs_original = time_original_cycle / time_fxp_cycle;
+  double speedup_fxp_vs_cached = time_cached_optimized_cycle / time_fxp_cycle;
+
   printf("\n=== Speedup vs Original ===\n");
   printf("Cached Optimized (with init):      %.2fx\n", speedup_optimized_cycle);
+  printf("FXP vs Original:                   %.2fx\n", speedup_fxp_vs_original);
+  printf("FXP vs Cached Optimized:           %.2fx\n", speedup_fxp_vs_cached);
   printf("\n");
 }
 
@@ -487,15 +575,122 @@ void test_transformation_monte_carlo(void) {
                    stats_r2s_optimized.total_tests);
 }
 
+// FXP Monte Carlo accuracy vs float reference
+void test_fxp_transformation_monte_carlo(void) {
+  // Initialize FXP LUT once
+  InitTrigLUT_FXP();
+
+  const int num_tests = 5000;
+  const float abs_tol = 1e-3f;
+  const float rel_tol = 1e-3f;
+
+  srand(123);
+
+  float max_abs_err_s2r = 0.0f, max_abs_err_r2s = 0.0f, max_abs_err_round = 0.0f;
+  float sum_abs_err_s2r = 0.0f, sum_abs_err_r2s = 0.0f, sum_abs_err_round = 0.0f;
+  float max_rel_err_s2r = 0.0f, max_rel_err_r2s = 0.0f, max_rel_err_round = 0.0f;
+  float sum_rel_err_s2r = 0.0f, sum_rel_err_r2s = 0.0f, sum_rel_err_round = 0.0f;
+  float worst_alpha = 0.0f, worst_beta = 0.0f;
+  Vec5F worst_input = {{0}};
+
+  for (int i = 0; i < num_tests; i++) {
+    // Angles within [0, 2PI) as required by FastSin_FXP contract
+    float alpha = random_alpha_quantized();
+    float beta = random_beta_quantized();
+    int32_t alpha_fxp = float_to_fxp((double)alpha);
+    int32_t beta_fxp = float_to_fxp((double)beta);
+
+    // Keep vector magnitudes reasonable to avoid overflow accumulation
+    Vec5F vec;
+    if (i % 3 == 0)
+      vec = random_vector_uniform(-10.0f, 10.0f);
+    else if (i % 3 == 1)
+      vec = random_vector_uniform(-1.0f, 1.0f);
+    else
+      vec = random_vector_normalized();
+
+    // Reference (float)
+    Vec5F ref_s2r = StatorToRotor(vec, alpha, beta);
+    Vec5F ref_r2s = RotorToStator(vec, alpha, beta);
+
+    // FXP
+    Vec5FXP vec_fxp = vec5f_to_fxp(&vec);
+    Vec5FXP fxp_s2r = StatorToRotorFXP(vec_fxp, alpha_fxp, beta_fxp);
+    Vec5FXP fxp_r2s = RotorToStatorFXP(vec_fxp, alpha_fxp, beta_fxp);
+    Vec5F got_s2r = vec5fxp_to_f(&fxp_s2r);
+    Vec5F got_r2s = vec5fxp_to_f(&fxp_r2s);
+
+        float err_s2r = max_abs_error_vec5f(&ref_s2r, &got_s2r);
+        float err_r2s = max_abs_error_vec5f(&ref_r2s, &got_r2s);
+        float rel_s2r = relative_error_vec5f(&ref_s2r, &got_s2r);
+        float rel_r2s = relative_error_vec5f(&ref_r2s, &got_r2s);
+    if (err_s2r > max_abs_err_s2r) max_abs_err_s2r = err_s2r;
+    if (err_r2s > max_abs_err_r2s) max_abs_err_r2s = err_r2s;
+    sum_abs_err_s2r += err_s2r;
+    sum_abs_err_r2s += err_r2s;
+        if (rel_s2r > max_rel_err_s2r) max_rel_err_s2r = rel_s2r;
+        if (rel_r2s > max_rel_err_r2s) max_rel_err_r2s = rel_r2s;
+        sum_rel_err_s2r += rel_s2r;
+        sum_rel_err_r2s += rel_r2s;
+
+    // Assertion per iteration keeps test strict yet robust
+    TEST_ASSERT_TRUE(err_s2r <= abs_tol ||
+                     relative_error_vec5f(&ref_s2r, &got_s2r) <= rel_tol);
+    TEST_ASSERT_TRUE(err_r2s <= abs_tol ||
+                     relative_error_vec5f(&ref_r2s, &got_r2s) <= rel_tol);
+
+        // Round-trip: vec -> rotor(FXP) -> back(FXP) should match original vec
+        Vec5FXP fxp_rotor = StatorToRotorFXP(vec_fxp, alpha_fxp, beta_fxp);
+        Vec5FXP fxp_back = RotorToStatorFXP(fxp_rotor, alpha_fxp, beta_fxp);
+        Vec5F got_back = vec5fxp_to_f(&fxp_back);
+        float err_round = max_abs_error_vec5f(&vec, &got_back);
+        float rel_round = relative_error_vec5f(&vec, &got_back);
+        if (err_round > max_abs_err_round) {
+          max_abs_err_round = err_round;
+          worst_alpha = alpha;
+          worst_beta = beta;
+          worst_input = vec;
+        }
+        sum_abs_err_round += err_round;
+        if (rel_round > max_rel_err_round) max_rel_err_round = rel_round;
+        sum_rel_err_round += rel_round;
+        TEST_ASSERT_TRUE(err_round <= abs_tol ||
+          relative_error_vec5f(&vec, &got_back) <= rel_tol);
+  }
+
+  printf("\n=== FXP Monte Carlo Accuracy ===\n");
+  printf("Tests: %d\n", num_tests);
+  printf("S2R: max abs err=%.2e, avg abs err=%.2e\n", max_abs_err_s2r,
+         sum_abs_err_s2r / num_tests);
+    printf("S2R: max rel err=%.2e, avg rel err=%.2e\n", max_rel_err_s2r,
+      sum_rel_err_s2r / num_tests);
+    printf("R2S: max abs err=%.2e, avg abs err=%.2e\n", max_abs_err_r2s,
+      sum_abs_err_r2s / num_tests);
+    printf("R2S: max rel err=%.2e, avg rel err=%.2e\n\n", max_rel_err_r2s,
+      sum_rel_err_r2s / num_tests);
+    printf("Round-trip: max abs err=%.2e, avg abs err=%.2e\n", max_abs_err_round,
+      sum_abs_err_round / num_tests);
+    printf("Round-trip: max rel err=%.2e, avg rel err=%.2e\n", max_rel_err_round,
+      sum_rel_err_round / num_tests);
+      printf("Worst case at alpha=%.6f, beta=%.6f, input=[%.6f, %.6f, %.6f, %.6f, %.6f]\n\n",
+        worst_alpha, worst_beta,
+        worst_input.data[0], worst_input.data[1], worst_input.data[2],
+        worst_input.data[3], worst_input.data[4]);
+}
+
 // Main test runner
 int main(void) {
   UNITY_BEGIN();
 
   // Basic accuracy test (quick smoke test)
   RUN_TEST(test_transformation_accuracy_basic);
+  // FXP basic accuracy vs float
+  RUN_TEST(test_fxp_transformation_accuracy_basic);
   // Comprehensive Monte Carlo test (covers all edge cases, precision limits,
   // extreme values, and round-trip)
   RUN_TEST(test_transformation_monte_carlo);
+  // FXP Monte Carlo accuracy vs float
+  RUN_TEST(test_fxp_transformation_monte_carlo);
   // Performance comparison
   RUN_TEST(test_transformation_performance);
   // RotationTrigCache_Init performance test

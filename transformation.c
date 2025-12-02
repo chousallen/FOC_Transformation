@@ -377,6 +377,168 @@ Vec5F StatorCurrentToDipole(Vec5F current, float alpha, float beta) {
   return result;
 }
 
+// Fixed-point Q16.16 constant: sqrt(3)
+static const fxp16_16_t k_sqrt3_fxp = (fxp16_16_t)(1.7320508075688772 * 65536.0);
+
+/**
+ * @brief Transform vector from stator to rotor coordinates (Q16.16 fixed-point, simple version)
+ *
+ * @param vec Coefficient of spherical harmonics in stator coordinates (Q16.16)
+ * @param alpha_fxp Rotation around z axis (gg axis), in radian (Q16.16 format)
+ * @param beta_fxp Rotation around x axis (gs axis), in radian (Q16.16 format)
+ * @return Vec5FXP Transformed vector in rotor coordinates (Q16.16)
+ */
+Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp) {
+  // Compute trigonometric values
+  fxp16_16_t sa = FastSin_FXP(alpha_fxp);
+  fxp16_16_t ca = FastCos_FXP(alpha_fxp);
+  fxp16_16_t sb = FastSin_FXP(beta_fxp);
+  fxp16_16_t cb = FastCos_FXP(beta_fxp);
+  
+  // Double angle formulas: sin(2x) = 2*sin(x)*cos(x), cos(2x) = cos^2(x) - sin^2(x)
+  fxp16_16_t s2a = fxp_mul(sa, ca) << 1;
+  fxp16_16_t c2a = fxp_mul(ca, ca) - fxp_mul(sa, sa);
+  fxp16_16_t s2b = fxp_mul(sb, cb) << 1;
+  fxp16_16_t c2b = fxp_mul(cb, cb) - fxp_mul(sb, sb);
+  fxp16_16_t sb_sq = fxp_mul(sb, sb);
+  fxp16_16_t s2b_quarter = sb_sq >> 2;
+  fxp16_16_t c2b_plus_3 = c2b + (3 << 16);
+  fxp16_16_t c2b_plus_1_times_3 = (c2b << 1) + c2b + (1 << 16);
+
+  Vec5FXP result;
+  
+  // Row 1
+  fxp16_16_t d00 = fxp_mul(fxp_mul(c2a, c2b_plus_3), (1 << 14));
+  fxp16_16_t d01 = -fxp_mul(fxp_mul(sa, s2b), (1 << 15));
+  fxp16_16_t d02 = -fxp_mul(k_sqrt3_fxp, s2b_quarter) << 1;
+  fxp16_16_t d03 = -fxp_mul(fxp_mul(ca, s2b), (1 << 15));
+  fxp16_16_t d04 = -fxp_mul(fxp_mul(s2a, c2b_plus_3), (1 << 14));
+
+  result.data[0] = fxp_mul(d00, vec.data[0]) + fxp_mul(d01, vec.data[1]) +
+                   fxp_mul(d02, vec.data[2]) + fxp_mul(d03, vec.data[3]) +
+                   fxp_mul(d04, vec.data[4]);
+
+  // Row 2
+  fxp16_16_t d10 = -fxp_mul(s2a, sb);
+  fxp16_16_t d11 = fxp_mul(ca, cb);
+  fxp16_16_t d13 = -fxp_mul(sa, cb);
+  fxp16_16_t d14 = -fxp_mul(c2a, sb);
+
+  result.data[1] = fxp_mul(d10, vec.data[0]) + fxp_mul(d11, vec.data[1]) +
+                   fxp_mul(d13, vec.data[3]) + fxp_mul(d14, vec.data[4]);
+
+  // Row 3
+  fxp16_16_t d20 = -fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, c2a), sb_sq), (1 << 15));
+  fxp16_16_t d21 = -fxp_mul(fxp_mul(k_sqrt3_fxp, sa), fxp_mul(s2b, (1 << 15)));
+  fxp16_16_t d22 = fxp_mul(c2b_plus_1_times_3, (1 << 14));
+  fxp16_16_t d23 = -fxp_mul(fxp_mul(k_sqrt3_fxp, ca), fxp_mul(s2b, (1 << 15)));
+  fxp16_16_t d24 = fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, s2a), sb_sq), (1 << 15));
+
+  result.data[2] = fxp_mul(d20, vec.data[0]) + fxp_mul(d21, vec.data[1]) +
+                   fxp_mul(d22, vec.data[2]) + fxp_mul(d23, vec.data[3]) +
+                   fxp_mul(d24, vec.data[4]);
+
+  // Row 4
+  fxp16_16_t d30 = fxp_mul(fxp_mul(c2a, s2b), (1 << 15));
+  fxp16_16_t d31 = fxp_mul(sa, c2b);
+  fxp16_16_t d32 = fxp_mul(fxp_mul(k_sqrt3_fxp, s2b), (1 << 15));
+  fxp16_16_t d33 = fxp_mul(ca, c2b);
+  fxp16_16_t d34 = -fxp_mul(fxp_mul(s2a, s2b), (1 << 15));
+
+  result.data[3] = fxp_mul(d30, vec.data[0]) + fxp_mul(d31, vec.data[1]) +
+                   fxp_mul(d32, vec.data[2]) + fxp_mul(d33, vec.data[3]) +
+                   fxp_mul(d34, vec.data[4]);
+
+  // Row 5
+  fxp16_16_t d40 = fxp_mul(s2a, cb);
+  fxp16_16_t d41 = fxp_mul(ca, sb);
+  fxp16_16_t d43 = -fxp_mul(sa, sb);
+  fxp16_16_t d44 = fxp_mul(c2a, cb);
+
+  result.data[4] = fxp_mul(d40, vec.data[0]) + fxp_mul(d41, vec.data[1]) +
+                   fxp_mul(d43, vec.data[3]) + fxp_mul(d44, vec.data[4]);
+
+  return result;
+}
+
+/**
+ * @brief Transform vector from rotor to stator coordinates (Q16.16 fixed-point, simple version)
+ *
+ * @param vec Coefficient of spherical harmonics in rotor coordinates (Q16.16)
+ * @param alpha_fxp Rotation around z axis (gg axis), in radian (Q16.16 format)
+ * @param beta_fxp Rotation around x axis (gs axis), in radian (Q16.16 format)
+ * @return Vec5FXP Transformed vector in stator coordinates (Q16.16)
+ */
+Vec5FXP RotorToStatorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp) {
+  // Compute trigonometric values
+  fxp16_16_t sa = FastSin_FXP(alpha_fxp);
+  fxp16_16_t ca = FastCos_FXP(alpha_fxp);
+  fxp16_16_t sb = FastSin_FXP(beta_fxp);
+  fxp16_16_t cb = FastCos_FXP(beta_fxp);
+  
+  fxp16_16_t s2a = fxp_mul(sa, ca) << 1;
+  fxp16_16_t c2a = fxp_mul(ca, ca) - fxp_mul(sa, sa);
+  fxp16_16_t s2b = fxp_mul(sb, cb) << 1;
+  fxp16_16_t c2b = fxp_mul(cb, cb) - fxp_mul(sb, sb);
+  fxp16_16_t sb_sq = fxp_mul(sb, sb);
+  fxp16_16_t s2b_quarter = sb_sq >> 2;
+  fxp16_16_t c2b_plus_3 = c2b + (3 << 16);
+  fxp16_16_t c2b_plus_1_times_3 = (c2b << 1) + c2b + (1 << 16);
+
+  Vec5FXP result;
+  
+  // Compute matrix elements
+  fxp16_16_t d00 = fxp_mul(fxp_mul(c2a, c2b_plus_3), (1 << 14));
+  fxp16_16_t d01 = -fxp_mul(fxp_mul(sa, s2b), (1 << 15));
+  fxp16_16_t d02 = -fxp_mul(k_sqrt3_fxp, s2b_quarter) << 1;
+  fxp16_16_t d03 = -fxp_mul(fxp_mul(ca, s2b), (1 << 15));
+  fxp16_16_t d04 = -fxp_mul(fxp_mul(s2a, c2b_plus_3), (1 << 14));
+
+  fxp16_16_t d10 = -fxp_mul(s2a, sb);
+  fxp16_16_t d11 = fxp_mul(ca, cb);
+  fxp16_16_t d13 = -fxp_mul(sa, cb);
+  fxp16_16_t d14 = -fxp_mul(c2a, sb);
+
+  fxp16_16_t d20 = -fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, c2a), sb_sq), (1 << 15));
+  fxp16_16_t d21 = -fxp_mul(fxp_mul(k_sqrt3_fxp, sa), fxp_mul(s2b, (1 << 15)));
+  fxp16_16_t d22 = fxp_mul(c2b_plus_1_times_3, (1 << 14));
+  fxp16_16_t d23 = -fxp_mul(fxp_mul(k_sqrt3_fxp, ca), fxp_mul(s2b, (1 << 15)));
+  fxp16_16_t d24 = fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, s2a), sb_sq), (1 << 15));
+
+  fxp16_16_t d30 = fxp_mul(fxp_mul(c2a, s2b), (1 << 15));
+  fxp16_16_t d31 = fxp_mul(sa, c2b);
+  fxp16_16_t d32 = fxp_mul(fxp_mul(k_sqrt3_fxp, s2b), (1 << 15));
+  fxp16_16_t d33 = fxp_mul(ca, c2b);
+  fxp16_16_t d34 = -fxp_mul(fxp_mul(s2a, s2b), (1 << 15));
+
+  fxp16_16_t d40 = fxp_mul(s2a, cb);
+  fxp16_16_t d41 = fxp_mul(ca, sb);
+  fxp16_16_t d43 = -fxp_mul(sa, sb);
+  fxp16_16_t d44 = fxp_mul(c2a, cb);
+
+  // RotorToStator uses transpose: result[i] = sum of d[j][i] * vec[j]
+  result.data[0] = fxp_mul(d00, vec.data[0]) + fxp_mul(d10, vec.data[1]) +
+                   fxp_mul(d20, vec.data[2]) + fxp_mul(d30, vec.data[3]) +
+                   fxp_mul(d40, vec.data[4]);
+
+  result.data[1] = fxp_mul(d01, vec.data[0]) + fxp_mul(d11, vec.data[1]) +
+                   fxp_mul(d21, vec.data[2]) + fxp_mul(d31, vec.data[3]) +
+                   fxp_mul(d41, vec.data[4]);
+
+  result.data[2] = fxp_mul(d02, vec.data[0]) + fxp_mul(d22, vec.data[2]) +
+                   fxp_mul(d32, vec.data[3]);
+
+  result.data[3] = fxp_mul(d03, vec.data[0]) + fxp_mul(d13, vec.data[1]) +
+                   fxp_mul(d23, vec.data[2]) + fxp_mul(d33, vec.data[3]) +
+                   fxp_mul(d43, vec.data[4]);
+
+  result.data[4] = fxp_mul(d04, vec.data[0]) + fxp_mul(d14, vec.data[1]) +
+                   fxp_mul(d24, vec.data[2]) + fxp_mul(d34, vec.data[3]) +
+                   fxp_mul(d44, vec.data[4]);
+
+  return result;
+}
+
 /**
  * @brief Initialize rotation trigonometric cache
  *

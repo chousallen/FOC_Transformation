@@ -40,4 +40,13 @@ fxp16_16_t float_to_fxp(double f);
  */
 double fxp_to_float(fxp16_16_t fxp);
 
+/**
+ * @brief Multiply two Q16.16 fixed-point numbers
+ * 
+ * @param a First Q16.16 number
+ * @param b Second Q16.16 number
+ * @return Product in Q16.16 format
+ */
+fxp16_16_t fxp_mul(fxp16_16_t a, fxp16_16_t b);
+
 #endif  // FXP_TRIG_H
