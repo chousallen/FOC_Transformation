@@ -251,7 +251,7 @@ static void update_stats(MonteCarloStats* stats, const Vec5F* expected,
 // Realistic usage: Each cycle has new alpha and beta, so cache is initialized
 // once per cycle, then used for one StatorToRotor + one RotorToStator
 void test_transformation_performance(void) {
-  const int num_iterations = 1000;
+  const int num_iterations = 100000;
   const float alpha = M_PI / 4.0f;
   const float beta = M_PI / 6.0f;
   Vec5F test_vec = {{1.0f, 2.0f, 3.0f, 4.0f, 5.0f}};
@@ -309,6 +309,33 @@ void test_transformation_performance(void) {
   printf("\n=== Speedup vs Original ===\n");
   printf("Cached Optimized (with init):      %.2fx\n", speedup_optimized_cycle);
   printf("\n");
+}
+
+// Test case: Performance test for RotationTrigCache_Init alone
+void test_rotation_trig_cache_init_performance(void) {
+  const int num_iterations = 100000;
+  const float alpha = M_PI / 4.0f;
+  const float beta = M_PI / 6.0f;
+
+  printf("\n=== RotationTrigCache_Init Performance ===\n");
+  printf("Iterations: %d\n", num_iterations);
+  printf("Angles: alpha=%.6f, beta=%.6f\n\n", alpha, beta);
+
+  RotationTrigCache cache;
+
+  // Test RotationTrigCache_Init performance
+  double start = get_time_ms();
+  for (int i = 0; i < num_iterations; i++) {
+    RotationTrigCache_Init(&cache, alpha, beta);
+  }
+  double end = get_time_ms();
+  double time_cache_init = end - start;
+
+  // Print results
+  printf("RotationTrigCache_Init:            %.3f ms (%.3f us/call)\n",
+         time_cache_init, time_cache_init * 1000.0 / num_iterations);
+  printf("Throughput:                        %.0f calls/sec\n\n",
+         num_iterations / (time_cache_init / 1000.0));
 }
 
 // Test case: Monte Carlo test for comprehensive numerical coverage
@@ -471,6 +498,8 @@ int main(void) {
   RUN_TEST(test_transformation_monte_carlo);
   // Performance comparison
   RUN_TEST(test_transformation_performance);
+  // RotationTrigCache_Init performance test
+  RUN_TEST(test_rotation_trig_cache_init_performance);
 
   return UNITY_END();
 }
