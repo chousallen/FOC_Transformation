@@ -6,6 +6,14 @@
 #define LUT_SIZE_FXP 65536
 #define LUT_STEP_FXP (3.14159265358979323846 / 2.0) / (double)LUT_SIZE_FXP
 
+// Fixed point Q16.16 constants
+static const fxp16_16_t two_pi_fxp =
+    (fxp16_16_t)(65536.0 * 2.0 * 3.14159265358979323846);  // Q16.16
+static const fxp16_16_t pi_fxp =
+    (fxp16_16_t)(65536.0 * 3.14159265358979323846);  // Q16.16
+static const fxp16_16_t half_pi_fxp =
+    (fxp16_16_t)(65536.0 * 1.57079632679489661923);  // Q16.16
+
 // Fixed point Q16.16 lookup table for sin(x) x in [0, PI/2)
 static fxp16_16_t g_sin_lut_fxp[LUT_SIZE_FXP];
 
@@ -30,11 +38,6 @@ void InitTrigLUT_FXP(void) {
  * @return sin(angle) in Q16.16 format
  */
 fxp16_16_t FastSin_FXP(fxp16_16_t angle) {
-  static const fxp16_16_t pi_fxp =
-      (fxp16_16_t)(65536.0 * 3.14159265358979323846);  // Q16.16
-  static const fxp16_16_t half_pi_fxp =
-      (fxp16_16_t)(65536.0 * 1.57079632679489661923);  // Q16.16
-
   // Use symmetry: sin(x + PI) = -sin(x)
   int negate = 0;
   if (angle > pi_fxp) {
@@ -57,6 +60,26 @@ fxp16_16_t FastSin_FXP(fxp16_16_t angle) {
 
   fxp16_16_t result = g_sin_lut_fxp[index];
   return negate ? -result : result;
+}
+
+/**
+ * @brief Fast fixed-point cos lookup using 16-bit quantization
+ * 
+ * Uses the identity: cos(x) = sin(x + PI/2)
+ * 
+ * @param angle Angle in radians within [0, 2PI) in Q16.16 format
+ * @return cos(angle) in Q16.16 format
+ */
+fxp16_16_t FastCos_FXP(fxp16_16_t angle) {
+  // cos(x) = sin(x + PI/2)
+  fxp16_16_t shifted_angle = angle + half_pi_fxp;
+  
+  // Keep angle within [0, 2PI)
+  if (shifted_angle >= two_pi_fxp) {
+    shifted_angle -= two_pi_fxp;
+  }
+  
+  return FastSin_FXP(shifted_angle);
 }
 
 /**

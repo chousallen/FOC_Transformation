@@ -23,6 +23,14 @@ void InitTrigLUT_FXP(void);
 fxp16_16_t FastSin_FXP(fxp16_16_t angle);
 
 /**
+ * @brief Fast fixed-point cos lookup using 16-bit quantization
+ * 
+ * @param angle Angle in radians within [0, 2PI) in Q16.16 format
+ * @return cos(angle) in Q16.16 format
+ */
+fxp16_16_t FastCos_FXP(fxp16_16_t angle);
+
+/**
  * @brief Convert float to Q16.16 fixed-point
  */
 fxp16_16_t float_to_fxp(double f);
