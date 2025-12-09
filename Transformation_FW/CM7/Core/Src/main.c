@@ -21,7 +21,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "fxp_trig.h"
+#include "transformation.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,6 +64,15 @@ uint32_t diff_time = 0;
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 
+// Convert between float and Q16.16 vector types
+static Vec5FXP vec5f_to_fxp(const Vec5F *v) {
+  Vec5FXP out;
+  for (int i = 0; i < 5; i++) {
+    out.data[i] = float_to_fxp((double)v->data[i]);
+  }
+  return out;
+}
+
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -90,9 +100,6 @@ int main(void)
 
   /* Enable I-Cache---------------------------------------------------------*/
   SCB_EnableICache();
-
-  /* Enable D-Cache---------------------------------------------------------*/
-  SCB_EnableDCache();
 
 /* USER CODE BEGIN Boot_Mode_Sequence_1 */
 #if defined(DUAL_CORE_BOOT_SYNC_SEQUENCE)
@@ -166,25 +173,33 @@ Error_Handler();
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  #define REPEAT_10(X) X X X X X X X X X X
-  uint32_t a = 20, b = 30, sum = 0;
-  uint64_t mul = 0;
-  uint32_t start_time = 0, end_time = 0;
+  const float alpha1 = M_PI / 3.0f;
+  const float beta1 = M_PI / 4.0f;
+  const float alpha2 = 2.0f * M_PI / 3.0f;
+  const float beta2 = 4.0f * M_PI / 5.0f;
+  Vec5F test_vec = {{1.0f, 2.0f, 3.0f, 4.0f, 5.0f}};
+  uint32_t start_time=0, end_time=0;
+	#define REPEAT_10(X) X X X X X X X X X X
+	#define REPEAT_5(X) X X X X X
+  InitTrigLUT_FXP();
+  Vec5FXP test_vec_fxp = vec5f_to_fxp(&test_vec);
+  int32_t alpha1_fxp = float_to_fxp((double)alpha1), alpha2_fxp = float_to_fxp((double)alpha2);
+  int32_t beta1_fxp = float_to_fxp((double)beta1), beta2_fxp = float_to_fxp((double)beta2);
+  Vec5FXP s2r_fxp_res1, r2s_fxp_res1, s2r_fxp_res2, r2s_fxp_res2;
   while (1)
   {
     start_time = HAL_GetTick();
-//    REPEAT_10(REPEAT_10(REPEAT_10(REPEAT_10(mul=a*b;))))
-    // about 1244 ms each period on DCACHE and ICACHE, 8MHz
-    // about 155 ms each period on DCACHE and ICACHE, 64MHz
-    // about 3390 ms each period on only ICACHE, 8MHz
-    // about 419 ms each period on only ICACHE, 64MHz
-    for (int i=0; i<100000; i++)
+    for (int i=0; i<10000; i++)
     {
-    	REPEAT_10(mul=a*b;
-    	sum=a+b;)
+    	REPEAT_5(
+    		s2r_fxp_res1 = StatorToRotorFXP(test_vec_fxp, alpha1_fxp, beta1_fxp);
+    		r2s_fxp_res1 = RotorToStatorFXP(test_vec_fxp, alpha1_fxp, beta1_fxp);
+    		s2r_fxp_res2 = StatorToRotorFXP(test_vec_fxp, alpha2_fxp, beta2_fxp);
+    		r2s_fxp_res2 = RotorToStatorFXP(test_vec_fxp, alpha2_fxp, beta2_fxp);
+    	)
     }
     end_time = HAL_GetTick();
-    diff_time = end_time - start_time;
+    diff_time = end_time - start_time; // about 3763
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -207,7 +222,7 @@ void SystemClock_Config(void)
 
   /** Configure the main internal regulator output voltage
   */
-  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE3);
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE2);
 
   while(!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) {}
 
@@ -217,7 +232,16 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSIState = RCC_HSI_DIV1;
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
-  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
+  RCC_OscInitStruct.PLL.PLLM = 4;
+  RCC_OscInitStruct.PLL.PLLN = 37;
+  RCC_OscInitStruct.PLL.PLLP = 2;
+  RCC_OscInitStruct.PLL.PLLQ = 5;
+  RCC_OscInitStruct.PLL.PLLR = 2;
+  RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
+  RCC_OscInitStruct.PLL.PLLVCOSEL = RCC_PLL1VCOWIDE;
+  RCC_OscInitStruct.PLL.PLLFRACN = 4096;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
     Error_Handler();
@@ -228,15 +252,15 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
                               |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2
                               |RCC_CLOCKTYPE_D3PCLK1|RCC_CLOCKTYPE_D1PCLK1;
-  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
   RCC_ClkInitStruct.SYSCLKDivider = RCC_SYSCLK_DIV1;
-  RCC_ClkInitStruct.AHBCLKDivider = RCC_HCLK_DIV1;
-  RCC_ClkInitStruct.APB3CLKDivider = RCC_APB3_DIV1;
-  RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV1;
-  RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV1;
-  RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV1;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_HCLK_DIV2;
+  RCC_ClkInitStruct.APB3CLKDivider = RCC_APB3_DIV2;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV2;
+  RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV2;
+  RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV2;
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_1) != HAL_OK)
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
   {
     Error_Handler();
   }

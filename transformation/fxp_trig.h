@@ -52,23 +52,8 @@ double fxp_to_float(fxp16_16_t fxp);
  * @return Product in Q16.16 format
  */
 static inline fxp16_16_t fxp_mul(fxp16_16_t a, fxp16_16_t b){
-  // Shift-before-multiply: (a>>3)*(b>>3)>>10 to keep intermediate in 32-bit
-  int32_t result_opt = ((a >> 3) * (b >> 3)) >> 10;
-  
-//   // Original 64-bit reference
-//   int64_t product_64 = (int64_t)a * (int64_t)b;
-//   int32_t result_64 = (int32_t)(product_64 >> 16);
-  
-//   // Log first 20 multiplications to compare approaches
-//   static int log_count = 0;
-//   if (log_count < 20) {
-//     log_count++;
-//     printf("FXP Mul #%d: a=%d (%.4f), b=%d (%.4f), 64-bit=%d, (>>3*>>3)>>10=%d, diff=%d\n", 
-//            log_count, a, a/65536.0, b, b/65536.0, 
-//            result_64, result_opt, result_64 - result_opt);
-//   }
-  
-  return result_opt;
+  // Cast to int64_t BEFORE multiply to avoid 32-bit overflow
+  return (fxp16_16_t)(((int64_t)a * (int64_t)b) >> 16);
 }
 
 #endif  // FXP_TRIG_H
