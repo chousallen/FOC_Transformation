@@ -185,7 +185,7 @@ Error_Handler();
   Vec5FXP test_vec_fxp = vec5f_to_fxp(&test_vec);
   int32_t alpha1_fxp = float_to_fxp((double)alpha1), alpha2_fxp = float_to_fxp((double)alpha2);
   int32_t beta1_fxp = float_to_fxp((double)beta1), beta2_fxp = float_to_fxp((double)beta2);
-  Vec5FXP s2r_fxp_res1, r2s_fxp_res1, s2r_fxp_res2, r2s_fxp_res2;
+  volatile Vec5FXP s2r_fxp_res1, r2s_fxp_res1, s2r_fxp_res2, r2s_fxp_res2;
   while (1)
   {
     start_time = HAL_GetTick();
@@ -199,7 +199,12 @@ Error_Handler();
     	)
     }
     end_time = HAL_GetTick();
-    diff_time = end_time - start_time; // about 3763
+    diff_time = end_time - start_time; // about 1151
+
+    (void)s2r_fxp_res1;
+    (void)r2s_fxp_res1;
+    (void)s2r_fxp_res2;
+    (void)r2s_fxp_res2;
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */

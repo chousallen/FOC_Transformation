@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdint.h>
 
-#define LUT_SIZE_FXP 16384
+#define LUT_SIZE_FXP 2048
 #define LUT_STEP_FXP (3.14159265358979323846 / 2.0) / (double)LUT_SIZE_FXP
 
 // Fixed point Q16.16 constants
