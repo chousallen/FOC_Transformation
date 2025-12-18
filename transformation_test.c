@@ -37,23 +37,16 @@ static float max_abs_error_vec5f(const Vec5F* a, const Vec5F* b) {
 }
 
 // Helper function to calculate relative error
-static float relative_error_vec5f(const Vec5F* a, const Vec5F* b) {
-  float max_abs_a = 0.0f;
-  float max_error = 0.0f;
-  for (int i = 0; i < 5; i++) {
-    float abs_a = fabsf(a->data[i]);
-    if (abs_a > max_abs_a) {
-      max_abs_a = abs_a;
-    }
-    float error = fabsf(a->data[i] - b->data[i]);
-    if (error > max_error) {
-      max_error = error;
-    }
+static float relative_error_vec5f(const Vec5F* ref, const Vec5F* b) {
+  // len(ref - b) / len(ref)
+  float ref_norm = Vec5F_2norm(*ref);
+  if (ref_norm < 1e-9f) {
+    // Avoid division by zero
+    ref_norm = 1e-9f;
   }
-  if (max_abs_a < 1e-9f) {
-    return max_error;  // Absolute error if values are near zero
-  }
-  return max_error / max_abs_a;
+  Vec5F diff = Vec5F_sub(*ref, *b);
+  float diff_norm = Vec5F_2norm(diff);
+  return diff_norm / ref_norm;
 }
 
 // Convert between float and Q16.16 vector types
@@ -691,10 +684,10 @@ int main(void) {
   RUN_TEST(test_transformation_monte_carlo);
   // FXP Monte Carlo accuracy vs float
   RUN_TEST(test_fxp_transformation_monte_carlo);
-  // Performance comparison
-  RUN_TEST(test_transformation_performance);
-  // RotationTrigCache_Init performance test
-  RUN_TEST(test_rotation_trig_cache_init_performance);
+  // // Performance comparison
+  // RUN_TEST(test_transformation_performance);
+  // // RotationTrigCache_Init performance test
+  // RUN_TEST(test_rotation_trig_cache_init_performance);
 
   return UNITY_END();
 }

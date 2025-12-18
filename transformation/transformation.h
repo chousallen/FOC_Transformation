@@ -2,6 +2,7 @@
 #define TRANSFORMATION_H
 
 #include <stdint.h>
+#include <math.h>
 
 typedef struct {
   float data[5];
@@ -84,6 +85,34 @@ Vec3F TorqueToRotorTorque(float tau_s, float tau_g, float beta);
 Vec5F TorqueToCurrent(float kt, int rotor_order, Vec3F torque);
 Vec5F RotorTorqueToRotorDipole(Vec3F torque);
 Vec5F StatorCurrentToDipole(Vec5F current, float alpha, float beta);
+
+// Vector operations (C-compatible functions)
+static inline Vec5F Vec5F_add(Vec5F a, Vec5F b)
+{
+  Vec5F result;
+  for (int i = 0; i < 5; i++) {
+    result.data[i] = a.data[i] + b.data[i];
+  }
+  return result;
+}
+
+static inline Vec5F Vec5F_sub(Vec5F a, Vec5F b)
+{
+  Vec5F result;
+  for (int i = 0; i < 5; i++) {
+    result.data[i] = a.data[i] - b.data[i];
+  }
+  return result;
+}
+
+static inline float Vec5F_2norm(Vec5F v)
+{
+  float sum = 0.0f;
+  for (int i = 0; i < 5; i++) {
+    sum += v.data[i] * v.data[i];
+  }
+  return sqrtf(sum);
+}
 
 // Optimized transformation functions using cache
 void RotationTrigCache_Init(RotationTrigCache* cache, float alpha, float beta);
