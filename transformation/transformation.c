@@ -402,17 +402,17 @@ Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp)
   fxp16_16_t c2b = fxp_mul(cb, cb) - fxp_mul(sb, sb);
   fxp16_16_t sb_sq = fxp_mul(sb, sb);
   fxp16_16_t s2b_quarter = sb_sq >> 2;
-  fxp16_16_t c2b_plus_3 = c2b + (3 << 16);
-  fxp16_16_t c2b_plus_1_times_3 = (c2b << 1) + c2b + (1 << 16);
+  fxp16_16_t c2b_plus_3_div_4 = (c2b>>2) + (3 << 14);
+  fxp16_16_t c2b_times_3_plus_1_div_4 = (c2b >> 1) + (c2b >> 2) + (1 << 14);
 
   Vec5FXP result;
   
   // Row 1
-  fxp16_16_t d00 = fxp_mul(fxp_mul(c2a, c2b_plus_3), (1 << 14));
-  fxp16_16_t d01 = -fxp_mul(fxp_mul(sa, s2b), (1 << 15));
+  fxp16_16_t d00 = fxp_mul(c2a, c2b_plus_3_div_4);
+  fxp16_16_t d01 = -(fxp_mul(sa, s2b) >> 1);
   fxp16_16_t d02 = -fxp_mul(k_sqrt3_fxp, s2b_quarter) << 1;
-  fxp16_16_t d03 = -fxp_mul(fxp_mul(ca, s2b), (1 << 15));
-  fxp16_16_t d04 = -fxp_mul(fxp_mul(s2a, c2b_plus_3), (1 << 14));
+  fxp16_16_t d03 = -(fxp_mul(ca, s2b) >> 1);
+  fxp16_16_t d04 = -fxp_mul(s2a, c2b_plus_3_div_4);
 
   result.data[0] = fxp_mul(d00, vec.data[0]) + fxp_mul(d01, vec.data[1]) +
                    fxp_mul(d02, vec.data[2]) + fxp_mul(d03, vec.data[3]) +
@@ -428,22 +428,22 @@ Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp)
                    fxp_mul(d13, vec.data[3]) + fxp_mul(d14, vec.data[4]);
 
   // Row 3
-  fxp16_16_t d20 = -fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, c2a), sb_sq), (1 << 15));
-  fxp16_16_t d21 = -fxp_mul(fxp_mul(k_sqrt3_fxp, sa), fxp_mul(s2b, (1 << 15)));
-  fxp16_16_t d22 = fxp_mul(c2b_plus_1_times_3, (1 << 14));
-  fxp16_16_t d23 = -fxp_mul(fxp_mul(k_sqrt3_fxp, ca), fxp_mul(s2b, (1 << 15)));
-  fxp16_16_t d24 = fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, s2a), sb_sq), (1 << 15));
+  fxp16_16_t d20 = -(fxp_mul(fxp_mul(k_sqrt3_fxp, c2a), sb_sq) >> 1);
+  fxp16_16_t d21 = -fxp_mul(fxp_mul(k_sqrt3_fxp, sa), (s2b >> 1));
+  fxp16_16_t d22 = c2b_times_3_plus_1_div_4;
+  fxp16_16_t d23 = -fxp_mul(fxp_mul(k_sqrt3_fxp, ca), (s2b >> 1));
+  fxp16_16_t d24 = (fxp_mul(fxp_mul(k_sqrt3_fxp, s2a), sb_sq) >> 1);
 
   result.data[2] = fxp_mul(d20, vec.data[0]) + fxp_mul(d21, vec.data[1]) +
                    fxp_mul(d22, vec.data[2]) + fxp_mul(d23, vec.data[3]) +
                    fxp_mul(d24, vec.data[4]);
 
   // Row 4
-  fxp16_16_t d30 = fxp_mul(fxp_mul(c2a, s2b), (1 << 15));
+  fxp16_16_t d30 = (fxp_mul(c2a, s2b) >> 1);
   fxp16_16_t d31 = fxp_mul(sa, c2b);
-  fxp16_16_t d32 = fxp_mul(fxp_mul(k_sqrt3_fxp, s2b), (1 << 15));
+  fxp16_16_t d32 = (fxp_mul(k_sqrt3_fxp, s2b) >> 1);
   fxp16_16_t d33 = fxp_mul(ca, c2b);
-  fxp16_16_t d34 = -fxp_mul(fxp_mul(s2a, s2b), (1 << 15));
+  fxp16_16_t d34 = -(fxp_mul(s2a, s2b) >> 1);
 
   result.data[3] = fxp_mul(d30, vec.data[0]) + fxp_mul(d31, vec.data[1]) +
                    fxp_mul(d32, vec.data[2]) + fxp_mul(d33, vec.data[3]) +
@@ -482,34 +482,34 @@ Vec5FXP RotorToStatorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp)
   fxp16_16_t c2b = fxp_mul(cb, cb) - fxp_mul(sb, sb);
   fxp16_16_t sb_sq = fxp_mul(sb, sb);
   fxp16_16_t s2b_quarter = sb_sq >> 2;
-  fxp16_16_t c2b_plus_3 = c2b + (3 << 16);
-  fxp16_16_t c2b_plus_1_times_3 = (c2b << 1) + c2b + (1 << 16);
+  fxp16_16_t c2b_plus_3_div_4 = (c2b>>2) + (3 << 14);
+  fxp16_16_t c2b_times_3_plus_1_div_4 = (c2b >> 1) + (c2b >> 2) + (1 << 14);
 
   Vec5FXP result;
   
   // Compute matrix elements
-  fxp16_16_t d00 = fxp_mul(fxp_mul(c2a, c2b_plus_3), (1 << 14));
-  fxp16_16_t d01 = -fxp_mul(fxp_mul(sa, s2b), (1 << 15));
+  fxp16_16_t d00 = fxp_mul(c2a, c2b_plus_3_div_4);
+  fxp16_16_t d01 = -(fxp_mul(sa, s2b) >> 1);
   fxp16_16_t d02 = -fxp_mul(k_sqrt3_fxp, s2b_quarter) << 1;
-  fxp16_16_t d03 = -fxp_mul(fxp_mul(ca, s2b), (1 << 15));
-  fxp16_16_t d04 = -fxp_mul(fxp_mul(s2a, c2b_plus_3), (1 << 14));
+  fxp16_16_t d03 = -(fxp_mul(ca, s2b) >> 1);
+  fxp16_16_t d04 = -fxp_mul(s2a, c2b_plus_3_div_4);
 
   fxp16_16_t d10 = -fxp_mul(s2a, sb);
   fxp16_16_t d11 = fxp_mul(ca, cb);
   fxp16_16_t d13 = -fxp_mul(sa, cb);
   fxp16_16_t d14 = -fxp_mul(c2a, sb);
 
-  fxp16_16_t d20 = -fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, c2a), sb_sq), (1 << 15));
-  fxp16_16_t d21 = -fxp_mul(fxp_mul(k_sqrt3_fxp, sa), fxp_mul(s2b, (1 << 15)));
-  fxp16_16_t d22 = fxp_mul(c2b_plus_1_times_3, (1 << 14));
-  fxp16_16_t d23 = -fxp_mul(fxp_mul(k_sqrt3_fxp, ca), fxp_mul(s2b, (1 << 15)));
+  fxp16_16_t d20 = -(fxp_mul(fxp_mul(k_sqrt3_fxp, c2a), sb_sq) >> 1);
+  fxp16_16_t d21 = -fxp_mul(fxp_mul(k_sqrt3_fxp, sa), (s2b >> 1));
+  fxp16_16_t d22 = c2b_times_3_plus_1_div_4;
+  fxp16_16_t d23 = -fxp_mul(fxp_mul(k_sqrt3_fxp, ca), (s2b >> 1));
   fxp16_16_t d24 = fxp_mul(fxp_mul(fxp_mul(k_sqrt3_fxp, s2a), sb_sq), (1 << 15));
 
-  fxp16_16_t d30 = fxp_mul(fxp_mul(c2a, s2b), (1 << 15));
+  fxp16_16_t d30 = (fxp_mul(c2a, s2b) >> 1);
   fxp16_16_t d31 = fxp_mul(sa, c2b);
-  fxp16_16_t d32 = fxp_mul(fxp_mul(k_sqrt3_fxp, s2b), (1 << 15));
+  fxp16_16_t d32 = (fxp_mul(k_sqrt3_fxp, s2b) >> 1);
   fxp16_16_t d33 = fxp_mul(ca, c2b);
-  fxp16_16_t d34 = -fxp_mul(fxp_mul(s2a, s2b), (1 << 15));
+  fxp16_16_t d34 = -(fxp_mul(s2a, s2b) >> 1);
 
   fxp16_16_t d40 = fxp_mul(s2a, cb);
   fxp16_16_t d41 = fxp_mul(ca, sb);
