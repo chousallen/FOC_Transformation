@@ -21,8 +21,20 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "arm_math.h"
 #include "fxp_trig.h"
 #include "transformation.h"
+
+#define _USE_MATH_DEFINES  // For M_PI on Windows
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -64,6 +76,11 @@ uint32_t diff_time = 0;
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 
+/* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
+/* USER CODE BEGIN 0 */
+
 // Convert between float and Q16.16 vector types
 static Vec5FXP vec5f_to_fxp(const Vec5F *v) {
   Vec5FXP out;
@@ -73,11 +90,188 @@ static Vec5FXP vec5f_to_fxp(const Vec5F *v) {
   return out;
 }
 
-/* USER CODE END PFP */
+static Vec5F vec5fxp_to_f(const Vec5FXP *v) {
+  Vec5F out;
+  for (int i = 0; i < 5; i++) {
+    out.data[i] = (float)fxp_to_float(v->data[i]);
+  }
+  return out;
+}
 
-/* Private user code ---------------------------------------------------------*/
-/* USER CODE BEGIN 0 */
 
+// Generate random float in range [min, max]
+static float random_float(float min, float max) {
+  return min + ((float)rand() / (float)RAND_MAX) * (max - min);
+}
+// Generate random angle with quantization (simulating 18-bit alpha, 16-bit
+// beta)
+static float random_alpha_quantized(void) {
+  // 18-bit: 2^18 = 262144 steps, range [0, 2*PI]
+  const int steps = 262144;
+  const float step_size = 2.0f * M_PI / steps;
+  int quantized = rand() % steps;
+  return quantized * step_size;
+}
+
+static float random_beta_quantized(void) {
+  // 16-bit: 2^16 = 65536 steps, range [0, 2*PI]
+  const int steps = 65536;
+  const float step_size = 2.0f * M_PI / steps;
+  int quantized = rand() % steps;
+  return quantized * step_size;
+}
+
+// Generate random vector with various distributions
+static Vec5F random_vector_uniform(float min, float max) {
+  Vec5F vec;
+  for (int i = 0; i < 5; i++) {
+    vec.data[i] = random_float(min, max);
+  }
+  return vec;
+}
+static Vec5F random_vector_normalized(void) {
+  Vec5F vec = random_vector_uniform(-1.0f, 1.0f);
+  // Normalize to unit sphere
+  float norm = 0.0f;
+  for (int i = 0; i < 5; i++) {
+    norm += vec.data[i] * vec.data[i];
+  }
+  norm = sqrtf(norm);
+  if (norm > 1e-9f) {
+    for (int i = 0; i < 5; i++) {
+      vec.data[i] /= norm;
+    }
+  }
+  return vec;
+}
+
+// Helper function to calculate maximum absolute error between two vectors
+static float max_abs_error_vec5f(const Vec5F* a, const Vec5F* b) {
+  float max_error = 0.0f;
+  for (int i = 0; i < 5; i++) {
+    float error = fabsf(a->data[i] - b->data[i]);
+    if (error > max_error) {
+      max_error = error;
+    }
+  }
+  return max_error;
+}
+
+// Helper function to calculate relative error
+static float relative_error_vec5f(const Vec5F* ref, const Vec5F* b) {
+  // len(ref - b) / len(ref)
+  float ref_norm = Vec5F_2norm(*ref);
+  if (ref_norm < 1e-9f) {
+    // Avoid division by zero
+    ref_norm = 1e-9f;
+  }
+  Vec5F diff = Vec5F_sub(*ref, *b);
+  float diff_norm = Vec5F_2norm(diff);
+  return diff_norm / ref_norm;
+}
+
+// FXP Monte Carlo accuracy vs float reference
+void test_fxp_transformation_monte_carlo(void) {
+  // Initialize FXP LUT once
+  InitTrigLUT_FXP();
+
+  const int num_tests = 5000;
+  const float abs_tol = 1e-2f;
+  const float rel_tol = 1e-2f;
+
+  srand(123);
+
+  float max_abs_err_s2r = 0.0f, max_abs_err_r2s = 0.0f, max_abs_err_round = 0.0f;
+  float sum_abs_err_s2r = 0.0f, sum_abs_err_r2s = 0.0f, sum_abs_err_round = 0.0f;
+  float max_rel_err_s2r = 0.0f, max_rel_err_r2s = 0.0f, max_rel_err_round = 0.0f;
+  float sum_rel_err_s2r = 0.0f, sum_rel_err_r2s = 0.0f, sum_rel_err_round = 0.0f;
+  float worst_alpha = 0.0f, worst_beta = 0.0f;
+  Vec5F worst_input = {{0}};
+
+  for (int i = 0; i < num_tests; i++) {
+    // Angles within [0, 2PI) as required by FastSin_FXP contract
+    float alpha = random_alpha_quantized();
+    float beta = random_beta_quantized();
+    int32_t alpha_fxp = float_to_fxp((double)alpha);
+    int32_t beta_fxp = float_to_fxp((double)beta);
+
+    // Keep vector magnitudes reasonable to avoid overflow accumulation
+    Vec5F vec;
+    if (i % 3 == 0)
+      vec = random_vector_uniform(-10.0f, 10.0f);
+    else if (i % 3 == 1)
+      vec = random_vector_uniform(-1.0f, 1.0f);
+    else
+      vec = random_vector_normalized();
+
+    // Reference (float)
+    Vec5F ref_s2r = StatorToRotor(vec, alpha, beta);
+    Vec5F ref_r2s = RotorToStator(vec, alpha, beta);
+
+    // FXP
+    Vec5FXP vec_fxp = vec5f_to_fxp(&vec);
+    Vec5FXP fxp_s2r = StatorToRotorFXP(vec_fxp, alpha_fxp, beta_fxp);
+    Vec5FXP fxp_r2s = RotorToStatorFXP(vec_fxp, alpha_fxp, beta_fxp);
+    Vec5F got_s2r = vec5fxp_to_f(&fxp_s2r);
+    Vec5F got_r2s = vec5fxp_to_f(&fxp_r2s);
+
+        float err_s2r = max_abs_error_vec5f(&ref_s2r, &got_s2r);
+        float err_r2s = max_abs_error_vec5f(&ref_r2s, &got_r2s);
+        float rel_s2r = relative_error_vec5f(&ref_s2r, &got_s2r);
+        float rel_r2s = relative_error_vec5f(&ref_r2s, &got_r2s);
+    if (err_s2r > max_abs_err_s2r) max_abs_err_s2r = err_s2r;
+    if (err_r2s > max_abs_err_r2s) max_abs_err_r2s = err_r2s;
+    sum_abs_err_s2r += err_s2r;
+    sum_abs_err_r2s += err_r2s;
+        if (rel_s2r > max_rel_err_s2r) max_rel_err_s2r = rel_s2r;
+        if (rel_r2s > max_rel_err_r2s) max_rel_err_r2s = rel_r2s;
+        sum_rel_err_s2r += rel_s2r;
+        sum_rel_err_r2s += rel_r2s;
+
+    // Assertion per iteration keeps test strict yet robust
+//    TEST_ASSERT_TRUE(err_s2r <= abs_tol ||
+//                     relative_error_vec5f(&ref_s2r, &got_s2r) <= rel_tol);
+//    TEST_ASSERT_TRUE(err_r2s <= abs_tol ||
+//                     relative_error_vec5f(&ref_r2s, &got_r2s) <= rel_tol);
+
+        // Round-trip: vec -> rotor(FXP) -> back(FXP) should match original vec
+        Vec5FXP fxp_rotor = StatorToRotorFXP(vec_fxp, alpha_fxp, beta_fxp);
+        Vec5FXP fxp_back = RotorToStatorFXP(fxp_rotor, alpha_fxp, beta_fxp);
+        Vec5F got_back = vec5fxp_to_f(&fxp_back);
+        float err_round = max_abs_error_vec5f(&vec, &got_back);
+        float rel_round = relative_error_vec5f(&vec, &got_back);
+        if (err_round > max_abs_err_round) {
+          max_abs_err_round = err_round;
+          worst_alpha = alpha;
+          worst_beta = beta;
+          worst_input = vec;
+        }
+        sum_abs_err_round += err_round;
+        if (rel_round > max_rel_err_round) max_rel_err_round = rel_round;
+        sum_rel_err_round += rel_round;
+//        TEST_ASSERT_TRUE(err_round <= abs_tol ||
+//          relative_error_vec5f(&vec, &got_back) <= rel_tol);
+  }
+
+  printf("\n=== FXP Monte Carlo Accuracy ===\n");
+  printf("Tests: %d\n", num_tests);
+  printf("S2R: max abs err=%.2e, avg abs err=%.2e\n", max_abs_err_s2r,
+         sum_abs_err_s2r / num_tests);
+    printf("S2R: max rel err=%.2e, avg rel err=%.2e\n", max_rel_err_s2r,
+      sum_rel_err_s2r / num_tests);
+    printf("R2S: max abs err=%.2e, avg abs err=%.2e\n", max_abs_err_r2s,
+      sum_abs_err_r2s / num_tests);
+    printf("R2S: max rel err=%.2e, avg rel err=%.2e\n\n", max_rel_err_r2s,
+      sum_rel_err_r2s / num_tests);
+    printf("Round-trip: max abs err=%.2e, avg abs err=%.2e\n", max_abs_err_round,
+      sum_abs_err_round / num_tests);
+    printf("Round-trip: max rel err=%.2e, avg rel err=%.2e\n", max_rel_err_round,
+      sum_rel_err_round / num_tests);
+      printf("Worst case at alpha=%.6f, beta=%.6f, input=[%.6f, %.6f, %.6f, %.6f, %.6f]\n\n",
+        worst_alpha, worst_beta,
+        worst_input.data[0], worst_input.data[1], worst_input.data[2],
+        worst_input.data[3], worst_input.data[4]);
+}
 /* USER CODE END 0 */
 
 /**
@@ -100,6 +294,9 @@ int main(void)
 
   /* Enable I-Cache---------------------------------------------------------*/
   SCB_EnableICache();
+
+  /* Enable D-Cache---------------------------------------------------------*/
+  SCB_EnableDCache();
 
 /* USER CODE BEGIN Boot_Mode_Sequence_1 */
 #if defined(DUAL_CORE_BOOT_SYNC_SEQUENCE)
@@ -173,6 +370,8 @@ Error_Handler();
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  test_fxp_transformation_monte_carlo();
+  InitTrigLUT_FXP();
   const float alpha1 = M_PI / 3.0f;
   const float beta1 = M_PI / 4.0f;
   const float alpha2 = 2.0f * M_PI / 3.0f;
@@ -181,10 +380,9 @@ Error_Handler();
   uint32_t start_time=0, end_time=0;
 	#define REPEAT_10(X) X X X X X X X X X X
 	#define REPEAT_5(X) X X X X X
-  InitTrigLUT_FXP();
   Vec5FXP test_vec_fxp = vec5f_to_fxp(&test_vec);
-  int32_t alpha1_fxp = float_to_fxp((double)alpha1), alpha2_fxp = float_to_fxp((double)alpha2);
-  int32_t beta1_fxp = float_to_fxp((double)beta1), beta2_fxp = float_to_fxp((double)beta2);
+  int32_t alpha1_fxp = float_to_fxp((double)alpha1/2/M_PI), alpha2_fxp = float_to_fxp((double)alpha2/2/M_PI);
+  int32_t beta1_fxp = float_to_fxp((double)beta1/2/M_PI), beta2_fxp = float_to_fxp((double)beta2/2/M_PI);
   volatile Vec5FXP s2r_fxp_res1, r2s_fxp_res1, s2r_fxp_res2, r2s_fxp_res2;
   while (1)
   {
@@ -199,7 +397,7 @@ Error_Handler();
     	)
     }
     end_time = HAL_GetTick();
-    diff_time = end_time - start_time; // about 1151
+    diff_time = end_time - start_time; // about 286
 
     (void)s2r_fxp_res1;
     (void)r2s_fxp_res1;

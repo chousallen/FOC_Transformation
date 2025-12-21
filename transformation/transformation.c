@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "arm_math.h"
+
 // Precomputed constant: sqrt(3) = 1.7320508075688772f
 // This avoids repeated sqrtf(3.0f) calls throughout the code
 static const float k_sqrt3_f = 1.7320508075688772f;
@@ -389,11 +391,15 @@ static const fxp16_16_t k_sqrt3_fxp = (fxp16_16_t)(1.7320508075688772 * 65536.0)
  * @return Vec5FXP Transformed vector in rotor coordinates (Q16.16)
  */
 Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp) {
-  // Compute trigonometric values
-  fxp16_16_t sa = FastSin_FXP(alpha_fxp);
-  fxp16_16_t ca = FastCos_FXP(alpha_fxp);
-  fxp16_16_t sb = FastSin_FXP(beta_fxp);
-  fxp16_16_t cb = FastCos_FXP(beta_fxp);
+    // Compute trigonometric values
+    fxp16_16_t sa = arm_sin_q15(alpha_fxp);
+    fxp16_16_t ca = arm_cos_q15(alpha_fxp);
+    fxp16_16_t sb = arm_sin_q15(beta_fxp);
+    fxp16_16_t cb = arm_cos_q15(beta_fxp);
+    // fxp16_16_t sa = FastSin_FXP(alpha_fxp);
+    // fxp16_16_t ca = FastCos_FXP(alpha_fxp);
+    // fxp16_16_t sb = FastSin_FXP(beta_fxp);
+    // fxp16_16_t cb = FastCos_FXP(beta_fxp);
   
   // Double angle formulas: sin(2x) = 2*sin(x)*cos(x), cos(2x) = cos^2(x) - sin^2(x)
   fxp16_16_t s2a = fxp_mul(sa, ca) << 1;
@@ -471,10 +477,10 @@ Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp)
  */
 Vec5FXP RotorToStatorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp) {
   // Compute trigonometric values
-  fxp16_16_t sa = FastSin_FXP(alpha_fxp);
-  fxp16_16_t ca = FastCos_FXP(alpha_fxp);
-  fxp16_16_t sb = FastSin_FXP(beta_fxp);
-  fxp16_16_t cb = FastCos_FXP(beta_fxp);
+  fxp16_16_t sa = arm_sin_q15(alpha_fxp);
+  fxp16_16_t ca = arm_cos_q15(alpha_fxp);
+  fxp16_16_t sb = arm_sin_q15(beta_fxp);
+  fxp16_16_t cb = arm_cos_q15(beta_fxp);
   
   fxp16_16_t s2a = fxp_mul(sa, ca) << 1;
   fxp16_16_t c2a = fxp_mul(ca, ca) - fxp_mul(sa, sa);
