@@ -172,8 +172,6 @@ static float relative_error_vec5f(const Vec5F* ref, const Vec5F* b) {
 
 // FXP Monte Carlo accuracy vs float reference
 void test_fxp_transformation_monte_carlo(void) {
-  // Initialize FXP LUT once
-  InitTrigLUT_FXP();
 
   const int num_tests = 5000;
 //  const float abs_tol = 1e-2f;
@@ -372,7 +370,6 @@ Error_Handler();
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   test_fxp_transformation_monte_carlo();
-  InitTrigLUT_FXP();
   const float alpha1 = M_PI / 3.0f;
   const float beta1 = M_PI / 4.0f;
   const float alpha2 = 2.0f * M_PI / 3.0f;

@@ -7,35 +7,6 @@
 // Fixed-point Q16.16 format typedef
 typedef int32_t fxp16_16_t;
 
-// Fixed point Q16.16 constants
-extern const fxp16_16_t two_pi_fxp;  // Q16.16
-extern const fxp16_16_t pi_fxp;  // Q16.16
-extern const fxp16_16_t half_pi_fxp;  // Q16.16
-
-/**
- * @brief Initialize fixed-point sin lookup table
- * 
- * Must be called once before using FastSin_FXP().
- * User is responsible for calling this only once.
- */
-void InitTrigLUT_FXP(void);
-
-/**
- * @brief Fast fixed-point sin lookup using 16-bit quantization
- * 
- * @param angle Angle in radians within [0, 2PI) in Q16.16 format
- * @return sin(angle) in Q16.16 format
- */
-fxp16_16_t FastSin_FXP(fxp16_16_t angle);
-
-/**
- * @brief Fast fixed-point cos lookup using 16-bit quantization
- * 
- * @param angle Angle in radians within [0, 2PI) in Q16.16 format
- * @return cos(angle) in Q16.16 format
- */
-fxp16_16_t FastCos_FXP(fxp16_16_t angle);
-
 /**
  * @brief Convert float to Q16.16 fixed-point
  */
