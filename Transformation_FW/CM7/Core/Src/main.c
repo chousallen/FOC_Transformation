@@ -190,8 +190,6 @@ void test_fxp_transformation_monte_carlo(void) {
     // Angles within [0, 2PI) as required by FastSin_FXP contract
     float alpha = random_alpha_quantized();
     float beta = random_beta_quantized();
-    fxp16_16_t alpha_fxp = float_to_fxp((double)alpha);
-    fxp16_16_t beta_fxp = float_to_fxp((double)beta);
     q15_t alpha_q15 = (double)alpha/2/M_PI*32768;
     q15_t beta_q15 = (double)beta/2/M_PI*32768;
 
@@ -210,8 +208,8 @@ void test_fxp_transformation_monte_carlo(void) {
 
     // FXP
     Vec5FXP vec_fxp = vec5f_to_fxp(&vec);
-    Vec5FXP fxp_s2r = StatorToRotorFXP(vec_fxp, alpha_fxp, beta_fxp, alpha_q15, beta_q15);
-    Vec5FXP fxp_r2s = RotorToStatorFXP(vec_fxp, alpha_fxp, beta_fxp, alpha_q15, beta_q15);
+    Vec5FXP fxp_s2r = StatorToRotorFXP(vec_fxp, alpha_q15, beta_q15);
+    Vec5FXP fxp_r2s = RotorToStatorFXP(vec_fxp, alpha_q15, beta_q15);
     Vec5F got_s2r = vec5fxp_to_f(&fxp_s2r);
     Vec5F got_r2s = vec5fxp_to_f(&fxp_r2s);
 
@@ -235,8 +233,8 @@ void test_fxp_transformation_monte_carlo(void) {
 //                     relative_error_vec5f(&ref_r2s, &got_r2s) <= rel_tol);
 
         // Round-trip: vec -> rotor(FXP) -> back(FXP) should match original vec
-        Vec5FXP fxp_rotor = StatorToRotorFXP(vec_fxp, alpha_fxp, beta_fxp, alpha_q15, beta_q15);
-        Vec5FXP fxp_back = RotorToStatorFXP(fxp_rotor, alpha_fxp, beta_fxp, alpha_q15, beta_q15);
+        Vec5FXP fxp_rotor = StatorToRotorFXP(vec_fxp, alpha_q15, beta_q15);
+        Vec5FXP fxp_back = RotorToStatorFXP(fxp_rotor, alpha_q15, beta_q15);
         Vec5F got_back = vec5fxp_to_f(&fxp_back);
         float err_round = max_abs_error_vec5f(&vec, &got_back);
         float rel_round = relative_error_vec5f(&vec, &got_back);
@@ -379,8 +377,6 @@ Error_Handler();
 	#define REPEAT_10(X) X X X X X X X X X X
 	#define REPEAT_5(X) X X X X X
   volatile Vec5FXP test_vec_fxp = vec5f_to_fxp(&test_vec);
-  volatile int32_t alpha1_fxp = float_to_fxp((double)alpha1/2/M_PI), alpha2_fxp = float_to_fxp((double)alpha2/2/M_PI);
-  volatile int32_t beta1_fxp = float_to_fxp((double)beta1/2/M_PI), beta2_fxp = float_to_fxp((double)beta2/2/M_PI);
   q15_t alpha1_q15 = (double)alpha1/2/M_PI*32768;
   q15_t beta1_q15 = (double)beta1/2/M_PI*32768;
   q15_t alpha2_q15 = (double)alpha2/2/M_PI*32768;
@@ -392,14 +388,14 @@ Error_Handler();
     for (int i=0; i<50000; i++)
     {
 //    	REPEAT_5(
-    		s2r_fxp_res1 = StatorToRotorFXP(test_vec_fxp, alpha1_fxp, beta1_fxp, alpha1_q15, beta1_q15);
-    		r2s_fxp_res1 = RotorToStatorFXP(test_vec_fxp, alpha1_fxp, beta1_fxp, alpha1_q15, beta1_q15);
-    		s2r_fxp_res2 = StatorToRotorFXP(test_vec_fxp, alpha2_fxp, beta2_fxp, alpha2_q15, beta2_q15);
-    		r2s_fxp_res2 = RotorToStatorFXP(test_vec_fxp, alpha2_fxp, beta2_fxp, alpha2_q15, beta2_q15);
+    		s2r_fxp_res1 = StatorToRotorFXP(test_vec_fxp, alpha1_q15, beta1_q15);
+    		r2s_fxp_res1 = RotorToStatorFXP(test_vec_fxp, alpha1_q15, beta1_q15);
+    		s2r_fxp_res2 = StatorToRotorFXP(test_vec_fxp, alpha2_q15, beta2_q15);
+    		r2s_fxp_res2 = RotorToStatorFXP(test_vec_fxp, alpha2_q15, beta2_q15);
 //    	)
     }
     end_time = HAL_GetTick();
-    diff_time = end_time - start_time; // about 286
+    diff_time = end_time - start_time; // about 270
 
     (void)s2r_fxp_res1;
     (void)r2s_fxp_res1;

@@ -391,7 +391,7 @@ static const fxp16_16_t k_sqrt3_fxp = (fxp16_16_t)(1.7320508075688772 * 65536.0)
  * @param beta_fxp Rotation around x axis (gs axis), in radian (Q16.16 format)
  * @return Vec5FXP Transformed vector in rotor coordinates (Q16.16)
  */
-Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp, q15_t alpha_q15, q15_t beta_q15) {
+Vec5FXP StatorToRotorFXP(Vec5FXP vec, q15_t alpha_q15, q15_t beta_q15) {
     // Compute trigonometric values
     fxp16_16_t sa = arm_sin_q15(alpha_q15) << 1;
     fxp16_16_t ca = arm_cos_q15(alpha_q15) << 1;
@@ -472,7 +472,7 @@ Vec5FXP StatorToRotorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp,
  * @param beta_fxp Rotation around x axis (gs axis), in radian (Q16.16 format)
  * @return Vec5FXP Transformed vector in stator coordinates (Q16.16)
  */
-Vec5FXP RotorToStatorFXP(Vec5FXP vec, fxp16_16_t alpha_fxp, fxp16_16_t beta_fxp, q15_t alpha_q15, q15_t beta_q15) {
+Vec5FXP RotorToStatorFXP(Vec5FXP vec, q15_t alpha_q15, q15_t beta_q15) {
     // Compute trigonometric values
     fxp16_16_t sa = arm_sin_q15(alpha_q15) << 1;
     fxp16_16_t ca = arm_cos_q15(alpha_q15) << 1;
