@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <math.h>
 
+#include "arm_math.h"
+
 typedef struct {
   float data[5];
 } Vec5F;
@@ -127,7 +129,7 @@ Vec5F StatorToRotorWithCacheOptimized(Vec5F vec, const RotationTrigCache* trig);
 Vec5F RotorToStatorWithCacheOptimized(Vec5F vec, const RotationTrigCache* trig);
 
 // Fixed-point Q16.16 transformation functions (simple versions without cache)
-Vec5FXP StatorToRotorFXP(Vec5FXP vec, int32_t alpha_fxp, int32_t beta_fxp);
-Vec5FXP RotorToStatorFXP(Vec5FXP vec, int32_t alpha_fxp, int32_t beta_fxp);
+Vec5FXP StatorToRotorFXP(Vec5FXP vec, int32_t alpha_fxp, int32_t beta_fxp, q15_t alpha_q15, q15_t beta_q15);
+Vec5FXP RotorToStatorFXP(Vec5FXP vec, int32_t alpha_fxp, int32_t beta_fxp, q15_t alpha_q15, q15_t beta_q15);
 
 #endif

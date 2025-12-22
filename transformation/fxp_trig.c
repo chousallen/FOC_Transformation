@@ -7,11 +7,11 @@
 #define LUT_STEP_FXP (3.14159265358979323846 / 2.0) / (double)LUT_SIZE_FXP
 
 // Fixed point Q16.16 constants
-static const fxp16_16_t two_pi_fxp =
+const fxp16_16_t two_pi_fxp =
     (fxp16_16_t)(65536.0 * 2.0 * 3.14159265358979323846);  // Q16.16
-static const fxp16_16_t pi_fxp =
+const fxp16_16_t pi_fxp =
     (fxp16_16_t)(65536.0 * 3.14159265358979323846);  // Q16.16
-static const fxp16_16_t half_pi_fxp =
+const fxp16_16_t half_pi_fxp =
     (fxp16_16_t)(65536.0 * 1.57079632679489661923);  // Q16.16
 
 // Fixed point Q16.16 lookup table for sin(x) x in [0, PI/2)

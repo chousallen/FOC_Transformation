@@ -7,6 +7,11 @@
 // Fixed-point Q16.16 format typedef
 typedef int32_t fxp16_16_t;
 
+// Fixed point Q16.16 constants
+extern const fxp16_16_t two_pi_fxp;  // Q16.16
+extern const fxp16_16_t pi_fxp;  // Q16.16
+extern const fxp16_16_t half_pi_fxp;  // Q16.16
+
 /**
  * @brief Initialize fixed-point sin lookup table
  * 
