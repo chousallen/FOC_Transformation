@@ -168,9 +168,6 @@ Error_Handler();
   {
     Error_Handler();
   }
-  
-  /* Select COM1 as the active log port for printf */
-  BSP_COM_SelectLogPort(COM1);
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
