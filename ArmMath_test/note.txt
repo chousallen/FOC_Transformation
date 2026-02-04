@@ -1,0 +1,19 @@
+q15_t arm_sin_q15(q15_t ang): ang is the positive value got by angle [0, 2pi) normalized to [0, 32768)
+q15_t arm_cos_q15(q15_t ang): ang is the value got by angle [-2pi, 2pi) normalized to [-32768, 32768)
+void arm_mult_q15(
+  const q15_t * pSrcA,
+  const q15_t * pSrcB,
+        q15_t * pDst,
+        uint32_t blockSize);
+
+void arm_shift_q15(
+  const q15_t * pSrc,
+        int8_t shiftBits,
+        q15_t * pDst,
+        uint32_t blockSize);
+
+void arm_sub_q15(
+  const q15_t * pSrcA,
+  const q15_t * pSrcB,
+        q15_t * pDst,
+        uint32_t blockSize);

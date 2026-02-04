@@ -168,26 +168,52 @@ Error_Handler();
   {
     Error_Handler();
   }
+  
+  /* Select COM1 as the active log port for printf */
+  BSP_COM_SelectLogPort(COM1);
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   printf("Arm Math Library Test\n");
-  for(int i=0; i<=INT16_MAX; i+=256/4)
+  
+  /* Calculate array size for angle range */
+  #define ANGLE_STEP 64  // 256/4
+  #define NUM_SAMPLES ((INT16_MAX / ANGLE_STEP) + 1)
+  
+  /* Allocate arrays for calculations */
+  q15_t angles[NUM_SAMPLES];
+  q15_t sin_half[NUM_SAMPLES];
+  q15_t cos_half[NUM_SAMPLES];
+  q15_t sinVals[NUM_SAMPLES];
+  q15_t cosVals[NUM_SAMPLES];
+  q15_t cos_sq[NUM_SAMPLES];
+  q15_t sin_sq[NUM_SAMPLES];
+  
+  /* Populate angle and half-angle arrays, calculate sin/cos */
+  for(uint32_t idx=0; idx<NUM_SAMPLES; idx++)
   {
-      q15_t ang_half = i/2;
-      q15_t sin_half = arm_sin_q15(ang_half);
-      q15_t cos_half = arm_cos_q15(ang_half);
-      q15_t sinVal, cosVal;
-      /* sin(2x) = 2sin(x)cos(x) */
-      arm_mult_q15(&sin_half, &cos_half, &sinVal, 1);
-      arm_shift_q15(&sinVal, 1, &sinVal, 1); // multiply by 2
-      /* cos(2x) = cos^2(x) - sin^2(x) */
-      q15_t cos_sq, sin_sq;
-      arm_mult_q15(&cos_half, &cos_half, &cos_sq, 1);
-      arm_mult_q15(&sin_half, &sin_half, &sin_sq, 1);
-      arm_sub_q15(&cos_sq, &sin_sq, &cosVal, 1);
-      printf("sin(%d) = %d, cos(%d) = %d\n", i, sinVal, i, cosVal);
+      angles[idx] = idx * ANGLE_STEP;
+      q15_t ang_half = angles[idx] / 2;
+      sin_half[idx] = arm_sin_q15(ang_half);
+      cos_half[idx] = arm_cos_q15(ang_half);
   }
+  
+  /* Calculate sin(2x) = 2*sin(x)*cos(x) using SIMD */
+  arm_mult_q15(sin_half, cos_half, sinVals, NUM_SAMPLES);
+  arm_shift_q15(sinVals, 1, sinVals, NUM_SAMPLES); // multiply by 2
+  
+  /* Calculate cos(2x) = cos^2(x) - sin^2(x) using SIMD */
+  arm_mult_q15(cos_half, cos_half, cos_sq, NUM_SAMPLES);
+  arm_mult_q15(sin_half, sin_half, sin_sq, NUM_SAMPLES);
+  arm_sub_q15(cos_sq, sin_sq, cosVals, NUM_SAMPLES);
+  
+  /* Print all results */
+  for(uint32_t idx=0; idx<NUM_SAMPLES; idx++)
+  {
+      printf("sin(%d) = %d, cos(%d) = %d\n", angles[idx], sinVals[idx], angles[idx], cosVals[idx]);
+      HAL_Delay(1); // Small delay to allow UART to process data
+  }
+  
   while (1)
   {
 
