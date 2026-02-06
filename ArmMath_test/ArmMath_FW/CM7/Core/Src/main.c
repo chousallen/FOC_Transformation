@@ -32,6 +32,9 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+#define REPEAT2(X) X X
+#define REPEAT10(X) X X X X X X X X X X
+
 /* DUAL_CORE_BOOT_SYNC_SEQUENCE: Define for dual core boot synchronization    */
 /*                             demonstration code based on hardware semaphore */
 /* This define is present in both CM7/CM4 projects                            */
@@ -71,6 +74,41 @@ static void MX_GPIO_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+// SIMD-optimized 5x5 matrix * 5x1 vector multiplication
+void simd_mat5x5_vec5_mult_q15(const q15_t *mat, const q15_t *vec, q15_t *result)
+{
+  q31_t vec01, vec23, vec4;
+  q31_t mat01, mat23;
+  q63_t sum;
+  
+  // Pre-load vector elements packed as q31 (2x q15)
+  vec01 = read_q15x2((q15_t *)&vec[0]);  // vec[0] | vec[1]
+  vec23 = read_q15x2((q15_t *)&vec[2]);  // vec[2] | vec[3]
+  vec4 = vec[4];
+  
+  // Process each row
+  for(int i=0; i<5; i++)
+  {
+    const q15_t *mat_row = &mat[i*5];
+    
+    // Load matrix row elements
+    mat01 = read_q15x2((q15_t *)&mat_row[0]);  // mat[0] | mat[1]
+    mat23 = read_q15x2((q15_t *)&mat_row[2]);  // mat[2] | mat[3]
+    
+    // SIMD multiply-accumulate: mat[0]*vec[0] + mat[1]*vec[1]
+    sum = __SMLALD(mat01, vec01, 0);
+    
+    // SIMD multiply-accumulate: mat[2]*vec[2] + mat[3]*vec[3]
+    sum = __SMLALD(mat23, vec23, sum);
+    
+    // Add last element: mat[4]*vec[4]
+    sum += ((q31_t)mat_row[4] * (q31_t)vec4);
+    
+    // Shift and store result
+    result[i] = (q15_t)(sum >> 15);
+  }
+}
 
 /* USER CODE END 0 */
 
@@ -159,7 +197,7 @@ Error_Handler();
   BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
 
   /* Initialize COM1 port (115200, 8 bits (7-bit data + 1 stop bit), no parity */
-  BspCOMInit.BaudRate   = 921600;
+  BspCOMInit.BaudRate   = 115200;
   BspCOMInit.WordLength = COM_WORDLENGTH_8B;
   BspCOMInit.StopBits   = COM_STOPBITS_1;
   BspCOMInit.Parity     = COM_PARITY_NONE;
@@ -210,6 +248,166 @@ Error_Handler();
       printf("sin(%d) = %d, cos(%d) = %d\n", angles[idx], sinVals[idx], angles[idx], cosVals[idx]);
       HAL_Delay(1); // Small delay to allow UART to process data
   }
+
+  // Test speed of multiplication of q15
+  q15_t a[2] = {1, 2}, b[2] = {3, 4}, tmp[2];
+  volatile q15_t c[2];
+  volatile uint32_t diff_time;
+  diff_time = HAL_GetTick();
+  for(int i=0; i<1000000; i++)
+  {
+    tmp[0] = (a[0] * b[0]) >> 15;
+    tmp[1] = (a[1] * b[1]) >> 15;
+    memcpy((void*)c, (void*)tmp, sizeof(tmp));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 46ms
+  
+  diff_time = HAL_GetTick();
+  for(int i=0; i<1000000; i++)
+  {
+    arm_mult_q15(a, b, tmp, 2);
+    memcpy((void*)c, (void*)tmp, sizeof(tmp));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 114ms
+
+  // Test 5x5 matrix * 5x1 vector multiplication
+  q15_t mat_data[25] = {
+    100, 200, 300, 400, 500,
+    150, 250, 350, 450, 550,
+    200, 300, 400, 500, 600,
+    250, 350, 450, 550, 650,
+    300, 400, 500, 600, 700
+  };
+  
+  q15_t vec_data[5] = {1000, 2000, 3000, 4000, 5000};
+  q15_t tmp_result[5];
+  volatile q15_t result_inline[5];    // Ground truth
+  volatile q15_t result_simd[5];      // SIMD version
+  volatile q15_t result_arm[5];       // ARM library version
+  
+  // Manual explicit multiplication INLINE: result[i] = sum(mat[i][j] * vec[j])
+  // This is our GROUND TRUTH
+  diff_time = HAL_GetTick();
+  for(int iter=0; iter<1000000; iter++)
+  {
+    for(int i=0; i<5; i++)
+    {
+      q31_t sum = 0;
+      for(int j=0; j<5; j++)
+      {
+        sum += ((q31_t)mat_data[i*5 + j] * (q31_t)vec_data[j]);
+      }
+      tmp_result[i] = (q15_t)(sum >> 15);
+    }
+    memcpy((void*)result_inline, (void*)tmp_result, sizeof(tmp_result));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 493ms
+  
+  // SIMD-optimized manual implementation
+  diff_time = HAL_GetTick();
+  for(int iter=0; iter<1000000; iter++)
+  {
+    simd_mat5x5_vec5_mult_q15(mat_data, vec_data, tmp_result);
+    memcpy((void*)result_simd, (void*)tmp_result, sizeof(tmp_result));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 310ms
+  
+  // ARM matrix multiplication - Initialize structures ONCE before timing
+  arm_matrix_instance_q15 mat_A, mat_B, mat_C;
+  q15_t state_buffer[25]; // Temporary buffer for intermediate results
+  
+  // arm_mat_init only sets pointers and dimensions, doesn't touch data
+  arm_mat_init_q15(&mat_A, 5, 5, mat_data);     // 5x5 matrix
+  arm_mat_init_q15(&mat_B, 5, 1, vec_data);     // 5x1 vector
+  arm_mat_init_q15(&mat_C, 5, 1, tmp_result);   // 5x1 result
+  
+  diff_time = HAL_GetTick();
+  for(int iter=0; iter<1000000; iter++)
+  {
+    arm_mat_mult_q15(&mat_A, &mat_B, &mat_C, state_buffer);
+    memcpy((void*)result_arm, (void*)tmp_result, sizeof(tmp_result));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 1097ms
+  
+  // Compare all results against ground truth (inline manual)
+  volatile uint32_t simd_matches = 0;
+  volatile uint32_t arm_matches = 0;
+  volatile int32_t simd_max_diff = 0;
+  volatile int32_t arm_max_diff = 0;
+  int32_t diff;
+  
+  for(int i=0; i<5; i++)
+  {
+    // Check SIMD version
+    diff = (int32_t)result_inline[i] - (int32_t)result_simd[i];
+    if(diff < 0) diff = -diff;
+    if(diff > simd_max_diff) simd_max_diff = diff;
+    if(result_inline[i] == result_simd[i]) simd_matches++;
+    
+    // Check ARM library version
+    diff = (int32_t)result_inline[i] - (int32_t)result_arm[i];
+    if(diff < 0) diff = -diff;
+    if(diff > arm_max_diff) arm_max_diff = diff;
+    if(result_inline[i] == result_arm[i]) arm_matches++;
+  }
+  
+  // Test 5x5 matrix * 5x1 vector multiplication with 32-bit float
+  float32_t mat_data_f32[25] = {
+    100.0f, 200.0f, 300.0f, 400.0f, 500.0f,
+    150.0f, 250.0f, 350.0f, 450.0f, 550.0f,
+    200.0f, 300.0f, 400.0f, 500.0f, 600.0f,
+    250.0f, 350.0f, 450.0f, 550.0f, 650.0f,
+    300.0f, 400.0f, 500.0f, 600.0f, 700.0f
+  };
+  
+  float32_t vec_data_f32[5] = {1000.0f, 2000.0f, 3000.0f, 4000.0f, 5000.0f};
+  float32_t tmp_result_f32[5];
+  volatile float32_t result_inline_f32[5];    // Ground truth
+  volatile float32_t result_arm_f32[5];       // ARM library version
+  
+  // Manual explicit multiplication INLINE with float32
+  diff_time = HAL_GetTick();
+  for(int iter=0; iter<1000000; iter++)
+  {
+    for(int i=0; i<5; i++)
+    {
+      float32_t sum = 0.0f;
+      for(int j=0; j<5; j++)
+      {
+        sum += mat_data_f32[i*5 + j] * vec_data_f32[j];
+      }
+      tmp_result_f32[i] = sum;
+    }
+    memcpy((void*)result_inline_f32, (void*)tmp_result_f32, sizeof(tmp_result_f32));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 700ms
+  
+  // ARM matrix multiplication with float32
+  arm_matrix_instance_f32 mat_A_f32, mat_B_f32, mat_C_f32;
+  
+  arm_mat_init_f32(&mat_A_f32, 5, 5, mat_data_f32);
+  arm_mat_init_f32(&mat_B_f32, 5, 1, vec_data_f32);
+  arm_mat_init_f32(&mat_C_f32, 5, 1, tmp_result_f32);
+  
+  diff_time = HAL_GetTick();
+  for(int iter=0; iter<1000000; iter++)
+  {
+    arm_mat_mult_f32(&mat_A_f32, &mat_B_f32, &mat_C_f32);
+    memcpy((void*)result_arm_f32, (void*)tmp_result_f32, sizeof(tmp_result_f32));
+  }
+  diff_time = HAL_GetTick() - diff_time; // 851ms
+  
+  // Compare float32 results
+  volatile uint32_t arm_f32_matches = 0;
+  volatile float32_t f32_max_diff = 0.0f;
+  
+  for(int i=0; i<5; i++)
+  {
+    float32_t diff_f32 = result_inline_f32[i] - result_arm_f32[i];
+    if(diff_f32 < 0.0f) diff_f32 = -diff_f32;
+    if(diff_f32 > f32_max_diff) f32_max_diff = diff_f32;
+    if(diff_f32 < 0.01f) arm_f32_matches++; // Allow small floating point error
+  }
   
   while (1)
   {
@@ -236,7 +434,7 @@ void SystemClock_Config(void)
 
   /** Configure the main internal regulator output voltage
   */
-  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE0);
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE2);
 
   while(!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) {}
 
@@ -248,7 +446,7 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   RCC_OscInitStruct.PLL.PLLM = 1;
-  RCC_OscInitStruct.PLL.PLLN = 120;
+  RCC_OscInitStruct.PLL.PLLN = 75;
   RCC_OscInitStruct.PLL.PLLP = 2;
   RCC_OscInitStruct.PLL.PLLQ = 5;
   RCC_OscInitStruct.PLL.PLLR = 2;
@@ -273,7 +471,7 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV2;
   RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV2;
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_4) != HAL_OK)
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
   {
     Error_Handler();
   }

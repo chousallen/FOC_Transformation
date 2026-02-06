@@ -72,6 +72,11 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/BasicMathFunctions/arm_mult_q15.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/BasicMathFunctions/arm_shift_q15.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/BasicMathFunctions/arm_sub_q15.c
+    # CMSIS DSP Matrix Functions
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/MatrixFunctions/arm_mat_init_q15.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/MatrixFunctions/arm_mat_mult_q15.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/MatrixFunctions/arm_mat_init_f32.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/MatrixFunctions/arm_mat_mult_f32.c
     # CMSIS DSP Common Tables
     ${CMAKE_CURRENT_SOURCE_DIR}/../Drivers/CMSIS/DSP/Source/CommonTables/arm_common_tables.c
 )
