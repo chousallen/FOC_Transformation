@@ -396,12 +396,6 @@ Vec5FXP StatorToRotorFXP(Vec5FXP vec, q15_t alpha_q15, q15_t beta_q15) {
   //   alpha_q15 += 32768;
   // if(beta_q15 < 0)
   //   beta_q15 += 32768;
-  // Process a, b together by simd
-  q15_t sin_q15[2];
-  q15_t cos_q15[2];
-  // Double angle 
-  q15_t sin2_q15[2];
-  q15_t cos2_q15[2];
   
   // Compute trigonometric values
   sin_q15[0] = arm_sin_q15(alpha_q15);
