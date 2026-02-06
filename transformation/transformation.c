@@ -392,21 +392,49 @@ static const fxp16_16_t k_sqrt3_fxp = (fxp16_16_t)(1.7320508075688772 * 65536.0)
  * @return Vec5FXP Transformed vector in rotor coordinates (Q16.16)
  */
 Vec5FXP StatorToRotorFXP(Vec5FXP vec, q15_t alpha_q15, q15_t beta_q15) {
-    // Compute trigonometric values
-    fxp16_16_t sa = arm_sin_q15(alpha_q15) << 1;
-    fxp16_16_t ca = arm_cos_q15(alpha_q15) << 1;
-    fxp16_16_t sb = arm_sin_q15(beta_q15) << 1;
-    fxp16_16_t cb = arm_cos_q15(beta_q15) << 1;
+  // if(alpha_q15 < 0)
+  //   alpha_q15 += 32768;
+  // if(beta_q15 < 0)
+  //   beta_q15 += 32768;
+  // Process a, b together by simd
+  q15_t sin_q15[2];
+  q15_t cos_q15[2];
+  // Double angle 
+  q15_t sin2_q15[2];
+  q15_t cos2_q15[2];
+  
+  // Compute trigonometric values
+  sin_q15[0] = arm_sin_q15(alpha_q15);
+  cos_q15[0] = arm_cos_q15(alpha_q15);
+  sin_q15[1] = arm_sin_q15(beta_q15);
+  cos_q15[1] = arm_cos_q15(beta_q15);
+    fxp16_16_t sa = sin_q15[0] << 1;
+    fxp16_16_t ca = cos_q15[0] << 1;
+    fxp16_16_t sb = sin_q15[1] << 1;
+    fxp16_16_t cb = cos_q15[1] << 1;
   
   // Double angle formulas: sin(2x) = 2*sin(x)*cos(x), cos(2x) = cos^2(x) - sin^2(x)
   fxp16_16_t s2a = fxp_mul(sa, ca) << 1;
   fxp16_16_t c2a = fxp_mul(ca, ca) - fxp_mul(sa, sa);
   fxp16_16_t s2b = fxp_mul(sb, cb) << 1;
   fxp16_16_t c2b = fxp_mul(cb, cb) - fxp_mul(sb, sb);
+  // // SIMD double angle, seems not faster
+  // arm_mult_q15(sin_q15, cos_q15, sin2_q15, 2);
+  // arm_shift_q15(sin2_q15, 1, sin2_q15, 2); // sin(2x) = 2*sin(x)*cos(x)
+  // q15_t cos_sq_q15[2];
+  // q15_t sin_sq_q15[2];
+  // arm_mult_q15(cos_q15, cos_q15, cos_sq_q15, 2);
+  // arm_mult_q15(sin_q15, sin_q15, sin_sq_q15, 2);
+  // arm_sub_q15(cos_sq_q15, sin_sq_q15, cos2_q15, 2); // cos(2x) = cos^2(x) - sin^2(x)
+  // fxp16_16_t s2a = sin2_q15[0] << 1;
+  // fxp16_16_t c2a = cos2_q15[0] << 1;
+  // fxp16_16_t s2b = sin2_q15[1] << 1;
+  // fxp16_16_t c2b = cos2_q15[1] << 1;
   fxp16_16_t sb_sq = fxp_mul(sb, sb);
   fxp16_16_t s2b_quarter = sb_sq >> 2;
   fxp16_16_t c2b_plus_3_div_4 = (c2b>>2) + (3 << 14);
   fxp16_16_t c2b_times_3_plus_1_div_4 = (c2b >> 1) + (c2b >> 2) + (1 << 14);
+
 
   Vec5FXP result;
   
